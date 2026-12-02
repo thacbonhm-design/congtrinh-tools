@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dự toán chi phí nhanh</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f2f5f9; color: #1f2d3d; margin: 0; }
+    header { background: #1f4e79; color: white; padding: 20px; }
+    header a { color: #cfe3f7; text-decoration: none; font-size: 14px; }
+    header h1 { margin: 8px 0 0; font-size: 24px; }
+    main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .box { background: white; border-radius: 10px; padding: 18px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    h2 { margin: 0 0 12px; font-size: 18px; color: #1f4e79; }
+    .form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .form label { font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+    input { padding: 7px; border: 1px solid #ccd3dc; border-radius: 4px; font-size: 14px; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { border: 1px solid #d5dbe3; padding: 6px; text-align: center; }
+    th { background: #dce8f5; }
+    td input { width: 100%; }
+    td.num { background: #f7fafc; font-weight: bold; min-width: 120px; text-align: right; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; background: #1f4e79; color: white; }
+    .btn-green { background: #2e8b57; }
+    .btn-orange { background: #e08e0b; }
+    .btn-del { background: #d9534f; padding: 4px 8px; }
+    .actions { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .note { font-size: 12px; color: #777; margin-top: 8px; }
+    .result { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .result div { background: #eef5fc; border-radius: 8px; padding: 14px; text-align: center; font-size: 14px; }
+    .result b { display: block; font-size: 20px; color: #1f4e79; margin-top: 6px; }
+    .result .total { background: #1f4e79; color: white; }
+    .result .total b { color: white; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="../index.html">&larr; Về trang chủ</a>
+    <h1>Dự toán chi phí nhanh</h1>
+  </header>
+
+  <main>
+    <div class="box">
+      <h2>1. Bảng dự toán</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>STT</th><th>Hạng mục</th><th>ĐVT</th><th>Khối lượng</th><th>Đơn giá (đồng)</th><th>Thành tiền (đồng)</th><th></th></tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div class="actions">
+        <button onclick="addRow()">+ Thêm hạng mục</button>
+        <button class="btn-orange" onclick="importKL()">Lấy khối lượng từ tool tính khối lượng</button>
+        <button class="btn-orange" onclick="loadSample()">Nạp hạng mục mẫu</button>
+        <button class="btn-green" onclick="exportCSV()">Xuất file Excel (CSV)</button>
+        <button onclick="clearAll()">Xóa tất cả</button>
+      </div>
+      <p class="note">Các đơn giá mẫu chỉ để minh họa, hãy thay bằng đơn giá thực tế hoặc theo đề bài. Nút "Lấy khối lượng" cập nhật dòng Bê tông và Cốt thép, nếu chưa có thì tự thêm.</p>
+    </div>
+
+    <div class="box">
+      <h2>2. Tổng hợp</h2>
+      <div class="form" style="margin-bottom:12px">
+        <label>Thuế VAT (%) <input type="number" id="vat" value="10" step="0.5" style="width:100px" oninput="calc()"></label>
+      </div>
+      <div class="result">
+        <div>Cộng chi phí (chưa VAT)<b id="rSum">0</b></div>
+        <div>Tiền VAT<b id="rVat">0</b></div>
+        <div class="total">Tổng dự toán (đồng)<b id="rTotal">0</b></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    var KEY = "congtrinh_data";
+    var rows = [];
+
+    function loadData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        var v = d.dutoan || {};
+        rows = v.rows || [];
+        if (v.vat !== undefined) document.getElementById("vat").value = v.vat;
+      } catch (e) { rows = []; }
+    }
+
+    function saveData(sum, total) {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        d.dutoan = {
+          rows: rows,
+          vat: parseFloat(document.getElementById("vat").value) || 0,
+          sum: sum, total: total
+        };
+        localStorage.setItem(KEY, JSON.stringify(d));
+      } catch (e) {}
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fmt(x, n) { return x.toLocaleString("vi-VN", { maximumFractionDigits: n === undefined ? 0 : n }); }
+
+    function addRow() { rows.push({ ten: "", dvt: "", kl: 0, gia: 0 }); render(); }
+
+    function delRow(i) { rows.splice(i, 1); render(); }
+
+    function clearAll() {
+      if (confirm("Xóa toàn bộ bảng dự toán?")) { rows = []; render(); }
+    }
+
+    function setField(i, f, v) {
+      rows[i][f] = (f === "ten" || f === "dvt") ? v : (parseFloat(v) || 0);
+      calc();
+    }
+
+    function findRow(ten) {
+      for (var i = 0; i < rows.length; i++) { if (rows[i].ten === ten) return rows[i]; }
+      return null;
+    }
+
+    function loadSample() {
+      var sample = [
+        { ten: "Bê tông", dvt: "m³", kl: 0, gia: 1500000 },
+        { ten: "Cốt thép", dvt: "kg", kl: 0, gia: 18000 },
+        { ten: "Xây tường gạch", dvt: "m³", kl: 0, gia: 1800000 },
+        { ten: "Trát tường", dvt: "m²", kl: 0, gia: 90000 },
+        { ten: "Ván khuôn", dvt: "m²", kl: 0, gia: 150000 }
+      ];
+      sample.forEach(function (s) { if (!findRow(s.ten)) rows.push(s); });
+      render();
+    }
+
+    function importKL() {
+      var d = {};
+      try { d = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+      var kl = d.khoiluong || [];
+      if (!kl.length) { alert("Chưa có dữ liệu ở tool tính khối lượng. Hãy nhập ở đó trước."); return; }
+      var vol = 0, steel = 0;
+      kl.forEach(function (r) {
+        var v = (r.d || 0) * (r.r || 0) * (r.c || 0) * (r.sl || 0);
+        vol += v; steel += v * (r.thep || 0);
+      });
+      vol = Math.round(vol * 1000) / 1000;
+      steel = Math.round(steel * 10) / 10;
+      var b = findRow("Bê tông");
+      if (b) b.kl = vol; else rows.push({ ten: "Bê tông", dvt: "m³", kl: vol, gia: 1500000 });
+      var t = findRow("Cốt thép");
+      if (t) t.kl = steel; else rows.push({ ten: "Cốt thép", dvt: "kg", kl: steel, gia: 18000 });
+      render();
+    }
+
+    function render() {
+      var html = "";
+      rows.forEach(function (r, i) {
+        html += '<tr>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td><input type="text" value="' + esc(r.ten) + '" oninput="setField(' + i + ',\'ten\',this.value)"></td>' +
+          '<td><input type="text" value="' + esc(r.dvt) + '" style="width:70px" oninput="setField(' + i + ',\'dvt\',this.value)"></td>' +
+          '<td><input type="number" step="0.01" value="' + r.kl + '" oninput="setField(' + i + ',\'kl\',this.value)"></td>' +
+          '<td><input type="number" step="1000" value="' + r.gia + '" oninput="setField(' + i + ',\'gia\',this.value)"></td>' +
+          '<td class="num" id="t' + i + '">0</td>' +
+          '<td><button class="btn-del" onclick="delRow(' + i + ')">Xóa</button></td>' +
+          '</tr>';
+      });
+      if (!html) html = '<tr><td colspan="7">Chưa có hạng mục. Bấm "+ Thêm hạng mục" hoặc "Nạp hạng mục mẫu".</td></tr>';
+      document.getElementById("rows").innerHTML = html;
+      calc();
+    }
+
+    function calc() {
+      var sum = 0;
+      rows.forEach(function (r, i) {
+        var t = r.kl * r.gia;
+        sum += t;
+        var el = document.getElementById("t" + i);
+        if (el) el.textContent = fmt(t);
+      });
+      var vat = parseFloat(document.getElementById("vat").value) || 0;
+      var tienVat = sum * vat / 100;
+      var total = sum + tienVat;
+      document.getElementById("rSum").textContent = fmt(sum);
+      document.getElementById("rVat").textContent = fmt(tienVat);
+      document.getElementById("rTotal").textContent = fmt(total);
+      saveData(sum, total);
+    }
+
+    function exportCSV() {
+      var lines = ["STT,Hạng mục,ĐVT,Khối lượng,Đơn giá,Thành tiền"];
+      var sum = 0;
+      rows.forEach(function (r, i) {
+        sum += r.kl * r.gia;
+        lines.push([i + 1, '"' + r.ten.replace(/"/g, '""') + '"', '"' + r.dvt.replace(/"/g, '""') + '"', r.kl, r.gia, r.kl * r.gia].join(","));
+      });
+      var vat = parseFloat(document.getElementById("vat").value) || 0;
+      lines.push(",,,,Cộng chi phí," + sum);
+      lines.push(",,,,VAT (" + vat + "%)," + (sum * vat / 100));
+      lines.push(",,,,Tổng dự toán," + (sum * (1 + vat / 100)));
+      var blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "du_toan.csv";
+      a.click();
+    }
+
+    loadData();
+    render();
+  </script>
+</body>
+</html>

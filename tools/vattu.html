@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sổ theo dõi vật tư</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f2f5f9; color: #1f2d3d; margin: 0; }
+    header { background: #1f4e79; color: white; padding: 20px; }
+    header a { color: #cfe3f7; text-decoration: none; font-size: 14px; }
+    header h1 { margin: 8px 0 0; font-size: 24px; }
+    main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .box { background: white; border-radius: 10px; padding: 18px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    h2 { margin: 0 0 12px; font-size: 18px; color: #1f4e79; }
+    .form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .form label { font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+    input, select { padding: 7px; border: 1px solid #ccd3dc; border-radius: 4px; font-size: 14px; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { border: 1px solid #d5dbe3; padding: 7px; text-align: center; }
+    th { background: #dce8f5; }
+    tr.low td { background: #fde2e1; }
+    .tag-low { color: #c0392b; font-weight: bold; }
+    .tag-ok { color: #2e8b57; font-weight: bold; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; background: #1f4e79; color: white; }
+    .btn-green { background: #2e8b57; }
+    .btn-del { background: #d9534f; padding: 4px 8px; }
+    .note { font-size: 12px; color: #777; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="../index.html">&larr; Về trang chủ</a>
+    <h1>Sổ theo dõi vật tư: nhập, xuất, tồn kho</h1>
+  </header>
+
+  <main>
+    <div class="box">
+      <h2>1. Danh mục vật tư</h2>
+      <div class="form">
+        <label>Tên vật tư <input type="text" id="mTen" placeholder="Xi măng PCB40"></label>
+        <label>Đơn vị <input type="text" id="mDvt" placeholder="bao" style="width:90px"></label>
+        <label>Tồn tối thiểu <input type="number" id="mMin" value="0" style="width:110px"></label>
+        <button onclick="addItem()">+ Thêm vật tư</button>
+      </div>
+      <p class="note">Khi tồn kho nhỏ hơn hoặc bằng mức tối thiểu, dòng vật tư sẽ tô đỏ.</p>
+    </div>
+
+    <div class="box">
+      <h2>2. Ghi phiếu nhập / xuất</h2>
+      <div class="form">
+        <label>Ngày <input type="date" id="pNgay"></label>
+        <label>Vật tư <select id="pTen" style="min-width:160px"></select></label>
+        <label>Loại
+          <select id="pLoai"><option>Nhập</option><option>Xuất</option></select>
+        </label>
+        <label>Số lượng <input type="number" id="pSl" value="1" step="0.01" style="width:100px"></label>
+        <label>Đơn giá (đồng) <input type="number" id="pGia" value="0" style="width:120px"></label>
+        <label>Ghi chú <input type="text" id="pGhi" placeholder="Hạng mục, người nhận..."></label>
+        <button class="btn-green" onclick="addLog()">Ghi phiếu</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>3. Tồn kho hiện tại</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>STT</th><th>Vật tư</th><th>ĐVT</th><th>Tổng nhập</th><th>Tổng xuất</th><th>Tồn kho</th><th>Tối thiểu</th><th>Trạng thái</th><th></th></tr>
+          </thead>
+          <tbody id="stock"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>4. Lịch sử nhập / xuất</h2>
+      <div class="form" style="margin-bottom:12px">
+        <label>Lọc theo vật tư <select id="fTen" onchange="renderLogs()"></select></label>
+        <button class="btn-green" onclick="exportCSV()">Xuất file Excel (CSV)</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>Ngày</th><th>Vật tư</th><th>Loại</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th><th>Ghi chú</th><th></th></tr>
+          </thead>
+          <tbody id="logs"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    var KEY = "congtrinh_data";
+    var items = [];
+    var logs = [];
+
+    function loadData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        var v = d.vattu || {};
+        items = v.items || [];
+        logs = v.logs || [];
+      } catch (e) { items = []; logs = []; }
+    }
+
+    function saveData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        d.vattu = { items: items, logs: logs };
+        localStorage.setItem(KEY, JSON.stringify(d));
+      } catch (e) {}
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fmt(x, n) { return x.toLocaleString("vi-VN", { maximumFractionDigits: n === undefined ? 2 : n }); }
+
+    function findItem(ten) {
+      for (var i = 0; i < items.length; i++) { if (items[i].ten === ten) return items[i]; }
+      return null;
+    }
+
+    function stockOf(ten) {
+      var nhap = 0, xuat = 0;
+      logs.forEach(function (l) {
+        if (l.ten === ten) { if (l.loai === "Nhập") nhap += l.sl; else xuat += l.sl; }
+      });
+      return { nhap: nhap, xuat: xuat, ton: nhap - xuat };
+    }
+
+    function addItem() {
+      var ten = document.getElementById("mTen").value.trim();
+      var dvt = document.getElementById("mDvt").value.trim();
+      var min = parseFloat(document.getElementById("mMin").value) || 0;
+      if (!ten) { alert("Hãy nhập tên vật tư."); return; }
+      if (findItem(ten)) { alert("Vật tư này đã có trong danh mục."); return; }
+      items.push({ ten: ten, dvt: dvt, min: min });
+      document.getElementById("mTen").value = "";
+      document.getElementById("mDvt").value = "";
+      document.getElementById("mMin").value = 0;
+      saveData(); renderAll();
+    }
+
+    function delItem(i) {
+      var ten = items[i].ten;
+      if (!confirm("Xóa vật tư \"" + ten + "\" và toàn bộ phiếu của nó?")) return;
+      items.splice(i, 1);
+      logs = logs.filter(function (l) { return l.ten !== ten; });
+      saveData(); renderAll();
+    }
+
+    function addLog() {
+      var ten = document.getElementById("pTen").value;
+      if (!ten) { alert("Hãy thêm vật tư vào danh mục trước."); return; }
+      var loai = document.getElementById("pLoai").value;
+      var sl = parseFloat(document.getElementById("pSl").value) || 0;
+      var gia = parseFloat(document.getElementById("pGia").value) || 0;
+      var ngay = document.getElementById("pNgay").value;
+      var ghi = document.getElementById("pGhi").value.trim();
+      if (sl <= 0) { alert("Số lượng phải lớn hơn 0."); return; }
+      if (loai === "Xuất" && sl > stockOf(ten).ton) {
+        if (!confirm("Số lượng xuất lớn hơn tồn kho. Vẫn ghi phiếu?")) return;
+      }
+      logs.push({ ngay: ngay, ten: ten, loai: loai, sl: sl, gia: gia, ghi: ghi });
+      document.getElementById("pGhi").value = "";
+      saveData(); renderAll();
+    }
+
+    function delLog(i) {
+      if (!confirm("Xóa phiếu này?")) return;
+      logs.splice(i, 1);
+      saveData(); renderAll();
+    }
+
+    function renderSelects() {
+      var cur = document.getElementById("pTen").value;
+      var curF = document.getElementById("fTen").value;
+      var opts = items.map(function (it) { return '<option>' + esc(it.ten) + '</option>'; }).join("");
+      document.getElementById("pTen").innerHTML = opts;
+      document.getElementById("fTen").innerHTML = '<option value="">Tất cả</option>' + opts;
+      if (findItem(cur)) document.getElementById("pTen").value = cur;
+      if (findItem(curF)) document.getElementById("fTen").value = curF;
+    }
+
+    function renderStock() {
+      var html = "";
+      items.forEach(function (it, i) {
+        var s = stockOf(it.ten);
+        var low = s.ton <= it.min;
+        html += '<tr class="' + (low ? "low" : "") + '">' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td style="text-align:left">' + esc(it.ten) + '</td>' +
+          '<td>' + esc(it.dvt) + '</td>' +
+          '<td>' + fmt(s.nhap) + '</td>' +
+          '<td>' + fmt(s.xuat) + '</td>' +
+          '<td><b>' + fmt(s.ton) + '</b></td>' +
+          '<td>' + fmt(it.min) + '</td>' +
+          '<td>' + (low ? '<span class="tag-low">Sắp hết</span>' : '<span class="tag-ok">Đủ</span>') + '</td>' +
+          '<td><button class="btn-del" onclick="delItem(' + i + ')">Xóa</button></td>' +
+          '</tr>';
+      });
+      if (!html) html = '<tr><td colspan="9">Chưa có vật tư. Hãy thêm ở mục 1.</td></tr>';
+      document.getElementById("stock").innerHTML = html;
+    }
+
+    function renderLogs() {
+      var f = document.getElementById("fTen").value;
+      var html = "";
+      logs.forEach(function (l, i) {
+        if (f && l.ten !== f) return;
+        html += '<tr>' +
+          '<td>' + esc(l.ngay || "") + '</td>' +
+          '<td style="text-align:left">' + esc(l.ten) + '</td>' +
+          '<td>' + esc(l.loai) + '</td>' +
+          '<td>' + fmt(l.sl) + '</td>' +
+          '<td>' + fmt(l.gia, 0) + '</td>' +
+          '<td>' + fmt(l.sl * l.gia, 0) + '</td>' +
+          '<td style="text-align:left">' + esc(l.ghi || "") + '</td>' +
+          '<td><button class="btn-del" onclick="delLog(' + i + ')">Xóa</button></td>' +
+          '</tr>';
+      });
+      if (!html) html = '<tr><td colspan="8">Chưa có phiếu nào.</td></tr>';
+      document.getElementById("logs").innerHTML = html;
+    }
+
+    function renderAll() { renderSelects(); renderStock(); renderLogs(); }
+
+    function exportCSV() {
+      var lines = ["Ngày,Vật tư,Loại,Số lượng,Đơn giá,Thành tiền,Ghi chú"];
+      logs.forEach(function (l) {
+        lines.push([l.ngay || "", '"' + l.ten.replace(/"/g, '""') + '"', l.loai, l.sl, l.gia, l.sl * l.gia, '"' + (l.ghi || "").replace(/"/g, '""') + '"'].join(","));
+      });
+      var blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "vat_tu.csv";
+      a.click();
+    }
+
+    document.getElementById("pNgay").value = new Date().toISOString().slice(0, 10);
+    loadData();
+    renderAll();
+  </script>
+</body>
+</html>

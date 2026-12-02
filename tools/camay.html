@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nhật ký ca máy</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f2f5f9; color: #1f2d3d; margin: 0; }
+    header { background: #1f4e79; color: white; padding: 20px; }
+    header a { color: #cfe3f7; text-decoration: none; font-size: 14px; }
+    header h1 { margin: 8px 0 0; font-size: 24px; }
+    main { max-width: 1150px; margin: 24px auto; padding: 0 16px; }
+    .box { background: white; border-radius: 10px; padding: 18px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    h2 { margin: 0 0 12px; font-size: 18px; color: #1f4e79; }
+    .form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .form label { font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+    input, select { padding: 7px; border: 1px solid #ccd3dc; border-radius: 4px; font-size: 14px; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { border: 1px solid #d5dbe3; padding: 7px; text-align: center; }
+    th { background: #dce8f5; }
+    tr.warn td { background: #fff3c4; }
+    tr.due td { background: #fde2e1; }
+    .tag-due { color: #c0392b; font-weight: bold; }
+    .tag-warn { color: #b9770e; font-weight: bold; }
+    .tag-ok { color: #2e8b57; font-weight: bold; }
+    tfoot td { background: #fff4d6; font-weight: bold; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; background: #1f4e79; color: white; }
+    .btn-green { background: #2e8b57; }
+    .btn-del { background: #d9534f; padding: 4px 8px; }
+    .btn-fix { background: #e08e0b; padding: 4px 8px; }
+    .note { font-size: 12px; color: #777; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="../index.html">&larr; Về trang chủ</a>
+    <h1>Nhật ký ca máy</h1>
+  </header>
+
+  <main>
+    <div class="box">
+      <h2>1. Danh sách máy</h2>
+      <div class="form">
+        <label>Tên máy <input type="text" id="mTen" placeholder="Máy xúc Komatsu PC200"></label>
+        <label>Loại <input type="text" id="mLoai" placeholder="Máy xúc" style="width:130px"></label>
+        <label>Đơn giá thuê (đồng/giờ) <input type="number" id="mGia" value="300000" style="width:150px"></label>
+        <label>Bảo dưỡng mỗi (giờ) <input type="number" id="mBd" value="250" style="width:130px"></label>
+        <button onclick="addMachine()">+ Thêm máy</button>
+      </div>
+      <div class="form" style="margin-top:12px">
+        <label>Giá nhiên liệu (đồng/lít) <input type="number" id="giaNL" value="22000" style="width:150px" oninput="setFuel()"></label>
+      </div>
+      <p class="note">Đơn giá thuê, chu kỳ bảo dưỡng và giá nhiên liệu ở trên chỉ là số mẫu, hãy sửa theo số liệu thực tế của bạn.</p>
+    </div>
+
+    <div class="box">
+      <h2>2. Ghi ca máy</h2>
+      <div class="form">
+        <label>Ngày <input type="date" id="lNgay"></label>
+        <label>Máy <select id="lMay" style="min-width:180px"></select></label>
+        <label>Giờ chạy <input type="number" id="lGio" value="8" step="0.5" style="width:90px"></label>
+        <label>Nhiên liệu (lít) <input type="number" id="lLit" value="0" step="0.5" style="width:110px"></label>
+        <label>Người vận hành <input type="text" id="lVh" placeholder="Tên thợ máy"></label>
+        <label>Ghi chú <input type="text" id="lGhi" placeholder="Hạng mục, vị trí..."></label>
+        <button class="btn-green" onclick="addLog()">Ghi ca máy</button>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>3. Tình trạng máy và chi phí</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>STT</th><th>Máy</th><th>Loại</th><th>Tổng giờ</th><th>Giờ từ lần bảo dưỡng cuối</th><th>Chu kỳ (giờ)</th><th>Tình trạng</th><th>Chi phí thuê</th><th>Chi phí nhiên liệu</th><th>Tổng chi phí</th><th></th></tr>
+          </thead>
+          <tbody id="machBody"></tbody>
+          <tfoot id="machFoot"></tfoot>
+        </table>
+      </div>
+      <p class="note">Tô vàng khi đã chạy từ 90% chu kỳ bảo dưỡng, tô đỏ khi đến hạn. Bấm "Đã bảo dưỡng" để tính lại từ đầu.</p>
+    </div>
+
+    <div class="box">
+      <h2>4. Lịch sử ca máy</h2>
+      <div class="form" style="margin-bottom:12px">
+        <label>Lọc theo máy <select id="fMay" onchange="renderLogs()"></select></label>
+        <button class="btn-green" onclick="exportCSV()">Xuất file Excel (CSV)</button>
+      </div>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th>Ngày</th><th>Máy</th><th>Giờ chạy</th><th>Nhiên liệu (lít)</th><th>Người vận hành</th><th>Chi phí</th><th>Ghi chú</th><th></th></tr>
+          </thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    var KEY = "congtrinh_data";
+    var machines = [];
+    var logs = [];
+    var fuelPrice = 22000;
+    var nextId = 1;
+
+    function loadData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        var v = d.camay || {};
+        machines = v.machines || [];
+        logs = v.logs || [];
+        fuelPrice = v.fuelPrice || 22000;
+        nextId = v.nextId || 1;
+      } catch (e) { machines = []; logs = []; }
+    }
+
+    function saveData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        d.camay = { machines: machines, logs: logs, fuelPrice: fuelPrice, nextId: nextId };
+        localStorage.setItem(KEY, JSON.stringify(d));
+      } catch (e) {}
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fmt(x, n) { return x.toLocaleString("vi-VN", { maximumFractionDigits: n === undefined ? 1 : n }); }
+
+    function findMachine(id) {
+      for (var i = 0; i < machines.length; i++) { if (machines[i].id === id) return machines[i]; }
+      return null;
+    }
+
+    function stats(m) {
+      var gio = 0, lit = 0;
+      logs.forEach(function (l) { if (l.mid === m.id) { gio += l.gio; lit += l.lit; } });
+      var thue = gio * m.gia;
+      var nl = lit * fuelPrice;
+      return { gio: gio, lit: lit, thue: thue, nl: nl, tong: thue + nl, sinceMaint: gio - (m.gioBd || 0) };
+    }
+
+    function setFuel() {
+      fuelPrice = parseFloat(document.getElementById("giaNL").value) || 0;
+      saveData(); renderAll();
+    }
+
+    function addMachine() {
+      var ten = document.getElementById("mTen").value.trim();
+      var loai = document.getElementById("mLoai").value.trim();
+      var gia = parseFloat(document.getElementById("mGia").value) || 0;
+      var bd = parseFloat(document.getElementById("mBd").value) || 0;
+      if (!ten) { alert("Hãy nhập tên máy."); return; }
+      machines.push({ id: nextId++, ten: ten, loai: loai, gia: gia, bd: bd, gioBd: 0 });
+      document.getElementById("mTen").value = "";
+      document.getElementById("mLoai").value = "";
+      saveData(); renderAll();
+    }
+
+    function delMachine(id) {
+      var m = findMachine(id);
+      if (!m || !confirm("Xóa máy \"" + m.ten + "\" và toàn bộ ca máy của nó?")) return;
+      machines = machines.filter(function (x) { return x.id !== id; });
+      logs = logs.filter(function (l) { return l.mid !== id; });
+      saveData(); renderAll();
+    }
+
+    function doneMaint(id) {
+      var m = findMachine(id);
+      if (!m) return;
+      if (!confirm("Xác nhận máy \"" + m.ten + "\" đã được bảo dưỡng?")) return;
+      m.gioBd = stats(m).gio;
+      saveData(); renderAll();
+    }
+
+    function addLog() {
+      var mid = parseInt(document.getElementById("lMay").value, 10);
+      if (!findMachine(mid)) { alert("Hãy thêm máy vào danh sách trước."); return; }
+      var gio = parseFloat(document.getElementById("lGio").value) || 0;
+      var lit = parseFloat(document.getElementById("lLit").value) || 0;
+      if (gio <= 0) { alert("Giờ chạy phải lớn hơn 0."); return; }
+      logs.push({
+        ngay: document.getElementById("lNgay").value,
+        mid: mid, gio: gio, lit: lit,
+        vh: document.getElementById("lVh").value.trim(),
+        ghi: document.getElementById("lGhi").value.trim()
+      });
+      document.getElementById("lGhi").value = "";
+      saveData(); renderAll();
+    }
+
+    function delLog(i) {
+      if (!confirm("Xóa ca máy này?")) return;
+      logs.splice(i, 1);
+      saveData(); renderAll();
+    }
+
+    function renderSelects() {
+      var cur = document.getElementById("lMay").value;
+      var curF = document.getElementById("fMay").value;
+      var opts = machines.map(function (m) { return '<option value="' + m.id + '">' + esc(m.ten) + '</option>'; }).join("");
+      document.getElementById("lMay").innerHTML = opts;
+      document.getElementById("fMay").innerHTML = '<option value="">Tất cả</option>' + opts;
+      if (cur && findMachine(parseInt(cur, 10))) document.getElementById("lMay").value = cur;
+      if (curF && findMachine(parseInt(curF, 10))) document.getElementById("fMay").value = curF;
+    }
+
+    function renderMachines() {
+      var html = "", tThue = 0, tNl = 0, tTong = 0;
+      machines.forEach(function (m, i) {
+        var s = stats(m);
+        tThue += s.thue; tNl += s.nl; tTong += s.tong;
+        var cls = "", tag = '<span class="tag-ok">Bình thường</span>';
+        if (m.bd > 0 && s.sinceMaint >= m.bd) { cls = "due"; tag = '<span class="tag-due">Đến hạn bảo dưỡng</span>'; }
+        else if (m.bd > 0 && s.sinceMaint >= m.bd * 0.9) { cls = "warn"; tag = '<span class="tag-warn">Sắp đến hạn</span>'; }
+        html += '<tr class="' + cls + '">' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td style="text-align:left">' + esc(m.ten) + '</td>' +
+          '<td>' + esc(m.loai) + '</td>' +
+          '<td>' + fmt(s.gio) + '</td>' +
+          '<td>' + fmt(s.sinceMaint) + '</td>' +
+          '<td>' + fmt(m.bd) + '</td>' +
+          '<td>' + tag + '</td>' +
+          '<td>' + fmt(s.thue, 0) + '</td>' +
+          '<td>' + fmt(s.nl, 0) + '</td>' +
+          '<td><b>' + fmt(s.tong, 0) + '</b></td>' +
+          '<td><button class="btn-fix" onclick="doneMaint(' + m.id + ')">Đã bảo dưỡng</button> ' +
+          '<button class="btn-del" onclick="delMachine(' + m.id + ')">Xóa</button></td>' +
+          '</tr>';
+      });
+      if (!html) html = '<tr><td colspan="11">Chưa có máy. Hãy thêm ở mục 1.</td></tr>';
+      document.getElementById("machBody").innerHTML = html;
+      document.getElementById("machFoot").innerHTML = machines.length
+        ? '<tr><td colspan="7">TỔNG</td><td>' + fmt(tThue, 0) + '</td><td>' + fmt(tNl, 0) + '</td><td>' + fmt(tTong, 0) + '</td><td></td></tr>'
+        : "";
+    }
+
+    function renderLogs() {
+      var f = document.getElementById("fMay").value;
+      var html = "";
+      logs.forEach(function (l, i) {
+        if (f && String(l.mid) !== f) return;
+        var m = findMachine(l.mid);
+        if (!m) return;
+        html += '<tr>' +
+          '<td>' + esc(l.ngay || "") + '</td>' +
+          '<td style="text-align:left">' + esc(m.ten) + '</td>' +
+          '<td>' + fmt(l.gio) + '</td>' +
+          '<td>' + fmt(l.lit) + '</td>' +
+          '<td>' + esc(l.vh || "") + '</td>' +
+          '<td>' + fmt(l.gio * m.gia + l.lit * fuelPrice, 0) + '</td>' +
+          '<td style="text-align:left">' + esc(l.ghi || "") + '</td>' +
+          '<td><button class="btn-del" onclick="delLog(' + i + ')">Xóa</button></td>' +
+          '</tr>';
+      });
+      if (!html) html = '<tr><td colspan="8">Chưa có ca máy nào.</td></tr>';
+      document.getElementById("logBody").innerHTML = html;
+    }
+
+    function renderAll() { renderSelects(); renderMachines(); renderLogs(); }
+
+    function exportCSV() {
+      var lines = ["Ngày,Máy,Giờ chạy,Nhiên liệu (lít),Người vận hành,Chi phí,Ghi chú"];
+      logs.forEach(function (l) {
+        var m = findMachine(l.mid);
+        if (!m) return;
+        lines.push([l.ngay || "", '"' + m.ten.replace(/"/g, '""') + '"', l.gio, l.lit,
+          '"' + (l.vh || "").replace(/"/g, '""') + '"', l.gio * m.gia + l.lit * fuelPrice,
+          '"' + (l.ghi || "").replace(/"/g, '""') + '"'].join(","));
+      });
+      var blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "ca_may.csv";
+      a.click();
+    }
+
+    document.getElementById("lNgay").value = new Date().toISOString().slice(0, 10);
+    loadData();
+    document.getElementById("giaNL").value = fuelPrice;
+    renderAll();
+  </script>
+</body>
+</html>

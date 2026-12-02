@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chấm công và tính lương</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f2f5f9; color: #1f2d3d; margin: 0; }
+    header { background: #1f4e79; color: white; padding: 20px; }
+    header a { color: #cfe3f7; text-decoration: none; font-size: 14px; }
+    header h1 { margin: 8px 0 0; font-size: 24px; }
+    main { max-width: 1250px; margin: 24px auto; padding: 0 16px; }
+    .box { background: white; border-radius: 10px; padding: 18px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    h2 { margin: 0 0 12px; font-size: 18px; color: #1f4e79; }
+    .form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    .form label { font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+    input, select { padding: 7px; border: 1px solid #ccd3dc; border-radius: 4px; font-size: 14px; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th, td { border: 1px solid #d5dbe3; padding: 5px; text-align: center; }
+    th { background: #dce8f5; }
+    td.day { cursor: pointer; min-width: 30px; user-select: none; font-weight: bold; }
+    td.day:hover { outline: 2px solid #1f4e79; }
+    td.d1 { background: #d4f1dc; color: #1e7a3c; }
+    td.d05 { background: #fff3c4; color: #8a6d00; }
+    td.d15 { background: #ffd9b3; color: #b34700; }
+    td.name { text-align: left; white-space: nowrap; }
+    td.sum { background: #f7fafc; font-weight: bold; white-space: nowrap; }
+    tfoot td { background: #fff4d6; font-weight: bold; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; background: #1f4e79; color: white; }
+    .btn-green { background: #2e8b57; }
+    .btn-del { background: #d9534f; padding: 3px 7px; font-size: 12px; }
+    .note { font-size: 12px; color: #777; margin-top: 8px; }
+    .legend span { display: inline-block; padding: 3px 9px; border-radius: 4px; margin-right: 8px; font-size: 12px; font-weight: bold; }
+    #phieu { display: none; border: 2px dashed #999; padding: 20px; margin-top: 14px; max-width: 520px; background: white; }
+    #phieu h3 { text-align: center; margin: 0 0 4px; }
+    #phieu p { margin: 6px 0; font-size: 14px; }
+    #phieu .sign { display: flex; justify-content: space-between; margin-top: 30px; font-size: 14px; }
+    @media print {
+      body * { visibility: hidden; }
+      #phieu, #phieu * { visibility: visible; }
+      #phieu { position: absolute; left: 0; top: 0; border: none; display: block !important; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="../index.html">&larr; Về trang chủ</a>
+    <h1>Chấm công và tính lương nhân công</h1>
+  </header>
+
+  <main>
+    <div class="box">
+      <h2>1. Danh sách công nhân</h2>
+      <div class="form">
+        <label>Họ tên <input type="text" id="wTen" placeholder="Nguyễn Văn A"></label>
+        <label>Tổ / đội <input type="text" id="wTo" placeholder="Tổ thợ xây" style="width:150px"></label>
+        <label>Đơn giá 1 công (đồng) <input type="number" id="wGia" value="400000" style="width:150px"></label>
+        <button onclick="addWorker()">+ Thêm công nhân</button>
+      </div>
+      <p class="note">Đơn giá 400.000 đồng chỉ là số mẫu, hãy sửa theo đơn giá thực tế của bạn.</p>
+    </div>
+
+    <div class="box">
+      <h2>2. Bảng chấm công</h2>
+      <div class="form" style="margin-bottom:10px">
+        <label>Tháng <input type="month" id="thang" onchange="render()"></label>
+        <button class="btn-green" onclick="exportCSV()">Xuất file Excel (CSV)</button>
+      </div>
+      <p class="legend">
+        <span style="background:#d4f1dc;color:#1e7a3c">X = 1 công</span>
+        <span style="background:#fff3c4;color:#8a6d00">N = nửa ngày (0,5 công)</span>
+        <span style="background:#ffd9b3;color:#b34700">T = tăng ca (1,5 công)</span>
+        Bấm vào ô để đổi: trống, X, N, T rồi lại trống.
+      </p>
+      <div class="scroll">
+        <table>
+          <thead id="gridHead"></thead>
+          <tbody id="gridBody"></tbody>
+          <tfoot id="gridFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>3. Tổng hợp theo tổ</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Tổ / đội</th><th>Số người</th><th>Tổng công</th><th>Tổng lương (đồng)</th></tr></thead>
+          <tbody id="teamBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>4. In phiếu lương</h2>
+      <div class="form">
+        <label>Công nhân <select id="pWorker" style="min-width:200px"></select></label>
+        <button onclick="showSlip()">Xem phiếu lương</button>
+        <button class="btn-green" onclick="window.print()">In phiếu</button>
+      </div>
+      <div id="phieu"></div>
+    </div>
+  </main>
+
+  <script>
+    var KEY = "congtrinh_data";
+    var CYCLE = [0, 1, 0.5, 1.5];
+    var workers = [];
+    var att = {};
+    var nextId = 1;
+
+    function loadData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        var v = d.nhancong || {};
+        workers = v.workers || [];
+        att = v.att || {};
+        nextId = v.nextId || 1;
+      } catch (e) { workers = []; att = {}; nextId = 1; }
+    }
+
+    function saveData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        d.nhancong = { workers: workers, att: att, nextId: nextId };
+        localStorage.setItem(KEY, JSON.stringify(d));
+      } catch (e) {}
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fmt(x, n) { return x.toLocaleString("vi-VN", { maximumFractionDigits: n === undefined ? 1 : n }); }
+
+    function curMonth() { return document.getElementById("thang").value; }
+
+    function daysInMonth(m) {
+      var p = m.split("-");
+      return new Date(parseInt(p[0], 10), parseInt(p[1], 10), 0).getDate();
+    }
+
+    function getAtt(id) {
+      var m = curMonth();
+      if (!att[m]) att[m] = {};
+      if (!att[m][id]) att[m][id] = [];
+      return att[m][id];
+    }
+
+    function totalCong(id) {
+      var n = daysInMonth(curMonth());
+      var a = getAtt(id), t = 0;
+      for (var i = 0; i < n; i++) t += a[i] || 0;
+      return t;
+    }
+
+    function addWorker() {
+      var ten = document.getElementById("wTen").value.trim();
+      var to = document.getElementById("wTo").value.trim() || "Chưa phân tổ";
+      var gia = parseFloat(document.getElementById("wGia").value) || 0;
+      if (!ten) { alert("Hãy nhập họ tên công nhân."); return; }
+      workers.push({ id: nextId++, ten: ten, to: to, gia: gia });
+      document.getElementById("wTen").value = "";
+      saveData(); render();
+    }
+
+    function delWorker(id) {
+      var w = workers.filter(function (x) { return x.id === id; })[0];
+      if (!w || !confirm("Xóa công nhân \"" + w.ten + "\" và toàn bộ dữ liệu chấm công của người này?")) return;
+      workers = workers.filter(function (x) { return x.id !== id; });
+      Object.keys(att).forEach(function (m) { delete att[m][id]; });
+      saveData(); render();
+    }
+
+    function setWage(id, v) {
+      workers.forEach(function (w) { if (w.id === id) w.gia = parseFloat(v) || 0; });
+      saveData(); renderSummary();
+    }
+
+    function toggle(id, d) {
+      var a = getAtt(id);
+      var cur = a[d] || 0;
+      var idx = CYCLE.indexOf(cur);
+      a[d] = CYCLE[(idx + 1) % CYCLE.length];
+      saveData(); render();
+    }
+
+    function sym(v) { return v === 1 ? "X" : v === 0.5 ? "N" : v === 1.5 ? "T" : ""; }
+    function cls(v) { return v === 1 ? "d1" : v === 0.5 ? "d05" : v === 1.5 ? "d15" : ""; }
+
+    function render() {
+      var n = daysInMonth(curMonth());
+      var head = "<tr><th>STT</th><th>Họ tên</th><th>Tổ</th><th>Đơn giá công</th>";
+      for (var d = 1; d <= n; d++) head += "<th>" + d + "</th>";
+      head += "<th>Tổng công</th><th>Lương (đồng)</th><th></th></tr>";
+      document.getElementById("gridHead").innerHTML = head;
+
+      var body = "", sumCong = 0, sumLuong = 0;
+      workers.forEach(function (w, i) {
+        var a = getAtt(w.id);
+        var tc = totalCong(w.id);
+        var luong = tc * w.gia;
+        sumCong += tc; sumLuong += luong;
+        body += "<tr><td>" + (i + 1) + "</td><td class='name'>" + esc(w.ten) + "</td><td>" + esc(w.to) + "</td>" +
+          "<td><input type='number' value='" + w.gia + "' style='width:100px' onchange='setWage(" + w.id + ",this.value)'></td>";
+        for (var k = 0; k < n; k++) {
+          var v = a[k] || 0;
+          body += "<td class='day " + cls(v) + "' onclick='toggle(" + w.id + "," + k + ")'>" + sym(v) + "</td>";
+        }
+        body += "<td class='sum'>" + fmt(tc) + "</td><td class='sum'>" + fmt(luong, 0) + "</td>" +
+          "<td><button class='btn-del' onclick='delWorker(" + w.id + ")'>Xóa</button></td></tr>";
+      });
+      if (!body) body = "<tr><td colspan='" + (n + 7) + "'>Chưa có công nhân. Hãy thêm ở mục 1.</td></tr>";
+      document.getElementById("gridBody").innerHTML = body;
+      document.getElementById("gridFoot").innerHTML =
+        "<tr><td colspan='" + (n + 4) + "'>TỔNG</td><td>" + fmt(sumCong) + "</td><td>" + fmt(sumLuong, 0) + "</td><td></td></tr>";
+
+      renderSummary();
+      renderSelect();
+    }
+
+    function renderSummary() {
+      var teams = {};
+      workers.forEach(function (w) {
+        if (!teams[w.to]) teams[w.to] = { n: 0, cong: 0, luong: 0 };
+        var tc = totalCong(w.id);
+        teams[w.to].n++; teams[w.to].cong += tc; teams[w.to].luong += tc * w.gia;
+      });
+      var html = "";
+      Object.keys(teams).forEach(function (t) {
+        html += "<tr><td style='text-align:left'>" + esc(t) + "</td><td>" + teams[t].n + "</td><td>" +
+          fmt(teams[t].cong) + "</td><td>" + fmt(teams[t].luong, 0) + "</td></tr>";
+      });
+      if (!html) html = "<tr><td colspan='4'>Chưa có dữ liệu.</td></tr>";
+      document.getElementById("teamBody").innerHTML = html;
+    }
+
+    function renderSelect() {
+      var cur = document.getElementById("pWorker").value;
+      document.getElementById("pWorker").innerHTML = workers.map(function (w) {
+        return "<option value='" + w.id + "'>" + esc(w.ten) + " (" + esc(w.to) + ")</option>";
+      }).join("");
+      if (cur) document.getElementById("pWorker").value = cur;
+    }
+
+    function showSlip() {
+      var id = parseInt(document.getElementById("pWorker").value, 10);
+      var w = workers.filter(function (x) { return x.id === id; })[0];
+      if (!w) { alert("Hãy thêm công nhân trước."); return; }
+      var n = daysInMonth(curMonth());
+      var a = getAtt(id), chiTiet = [];
+      for (var i = 0; i < n; i++) { if (a[i]) chiTiet.push((i + 1) + ":" + sym(a[i])); }
+      var tc = totalCong(id);
+      var p = curMonth().split("-");
+      document.getElementById("phieu").style.display = "block";
+      document.getElementById("phieu").innerHTML =
+        "<h3>PHIẾU LƯƠNG THÁNG " + p[1] + "/" + p[0] + "</h3>" +
+        "<hr>" +
+        "<p><b>Họ tên:</b> " + esc(w.ten) + "</p>" +
+        "<p><b>Tổ / đội:</b> " + esc(w.to) + "</p>" +
+        "<p><b>Số công:</b> " + fmt(tc) + "</p>" +
+        "<p><b>Đơn giá 1 công:</b> " + fmt(w.gia, 0) + " đồng</p>" +
+        "<p><b>Thành tiền:</b> " + fmt(tc * w.gia, 0) + " đồng</p>" +
+        "<p><b>Chi tiết ngày công:</b> " + (chiTiet.join(", ") || "không có") + "</p>" +
+        "<div class='sign'><span>Người lập phiếu</span><span>Người nhận</span></div>";
+    }
+
+    function exportCSV() {
+      var n = daysInMonth(curMonth());
+      var h = ["STT", "Họ tên", "Tổ", "Đơn giá công"];
+      for (var d = 1; d <= n; d++) h.push(d);
+      h.push("Tổng công", "Lương");
+      var lines = [h.join(",")];
+      workers.forEach(function (w, i) {
+        var a = getAtt(w.id);
+        var row = [i + 1, '"' + w.ten.replace(/"/g, '""') + '"', '"' + w.to.replace(/"/g, '""') + '"', w.gia];
+        for (var k = 0; k < n; k++) row.push(a[k] || "");
+        var tc = totalCong(w.id);
+        row.push(tc, tc * w.gia);
+        lines.push(row.join(","));
+      });
+      var blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      var el = document.createElement("a");
+      el.href = URL.createObjectURL(blob);
+      el.download = "cham_cong_" + curMonth() + ".csv";
+      el.click();
+    }
+
+    document.getElementById("thang").value = new Date().toISOString().slice(0, 7);
+    loadData();
+    render();
+  </script>
+</body>
+</html>

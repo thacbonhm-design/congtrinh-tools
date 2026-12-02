@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tính khối lượng vật tư</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f2f5f9; color: #1f2d3d; margin: 0; }
+    header { background: #1f4e79; color: white; padding: 20px; }
+    header a { color: #cfe3f7; text-decoration: none; font-size: 14px; }
+    header h1 { margin: 8px 0 0; font-size: 24px; }
+    main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .box { background: white; border-radius: 10px; padding: 18px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    h2 { margin: 0 0 12px; font-size: 18px; color: #1f4e79; }
+    .norms { display: flex; flex-wrap: wrap; gap: 16px; }
+    .norms label { font-size: 14px; }
+    .norms input { width: 90px; margin-left: 6px; }
+    .scroll { overflow-x: auto; }
+    table { border-collapse: collapse; width: 100%; font-size: 14px; }
+    th, td { border: 1px solid #d5dbe3; padding: 6px; text-align: center; }
+    th { background: #dce8f5; }
+    td input, td select { width: 100%; padding: 5px; border: 1px solid #ccd3dc; border-radius: 4px; }
+    td.num { background: #f7fafc; font-weight: bold; min-width: 80px; }
+    tfoot td { background: #fff4d6; font-weight: bold; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; }
+    .btn-main { background: #1f4e79; color: white; }
+    .btn-green { background: #2e8b57; color: white; }
+    .btn-del { background: #d9534f; color: white; padding: 4px 8px; }
+    .actions { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .note { font-size: 12px; color: #777; margin-top: 8px; }
+    .result { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    .result div { background: #eef5fc; border-radius: 8px; padding: 12px; text-align: center; }
+    .result b { display: block; font-size: 20px; color: #1f4e79; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="../index.html">&larr; Về trang chủ</a>
+    <h1>Tính khối lượng bê tông, cốt thép, vật liệu</h1>
+  </header>
+
+  <main>
+    <div class="box">
+      <h2>1. Định mức vật liệu cho 1 m³ bê tông (sửa được)</h2>
+      <div class="norms">
+        <label>Xi măng (kg/m³) <input type="number" id="nXm" value="350"></label>
+        <label>Cát (m³/m³) <input type="number" id="nCat" value="0.48" step="0.01"></label>
+        <label>Đá (m³/m³) <input type="number" id="nDa" value="0.88" step="0.01"></label>
+      </div>
+      <p class="note">Giá trị mặc định chỉ mang tính tham khảo. Hãy thay bằng định mức theo mác bê tông trong đồ án/đề bài của bạn.</p>
+    </div>
+
+    <div class="box">
+      <h2>2. Danh sách cấu kiện</h2>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>STT</th><th>Loại</th><th>Tên / vị trí</th>
+              <th>Dài (m)</th><th>Rộng (m)</th><th>Cao (m)</th><th>Số lượng</th>
+              <th>Thép (kg/m³)</th><th>Bê tông (m³)</th><th>Thép (kg)</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+          <tfoot>
+            <tr>
+              <td colspan="8">TỔNG</td>
+              <td id="tV">0</td><td id="tS">0</td><td></td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="actions">
+        <button class="btn-main" onclick="addRow()">+ Thêm cấu kiện</button>
+        <button class="btn-green" onclick="exportCSV()">Xuất file Excel (CSV)</button>
+        <button onclick="clearAll()">Xóa tất cả</button>
+      </div>
+      <p class="note">Dữ liệu tự lưu trên trình duyệt của máy này. Khi chọn loại cấu kiện, hàm lượng thép được điền sẵn theo giá trị tham khảo, bạn có thể sửa.</p>
+    </div>
+
+    <div class="box">
+      <h2>3. Kết quả tổng hợp</h2>
+      <div class="result">
+        <div>Bê tông<b id="rV">0 m³</b></div>
+        <div>Cốt thép<b id="rS">0 kg</b></div>
+        <div>Xi măng<b id="rXm">0 kg</b></div>
+        <div>Cát<b id="rCat">0 m³</b></div>
+        <div>Đá<b id="rDa">0 m³</b></div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    var KEY = "congtrinh_data";
+    var STEEL = { "Móng": 80, "Cột": 150, "Dầm": 150, "Sàn": 90, "Tường": 60 };
+    var rows = [];
+
+    function loadData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        rows = d.khoiluong || [];
+      } catch (e) { rows = []; }
+    }
+
+    function saveData() {
+      try {
+        var d = JSON.parse(localStorage.getItem(KEY)) || {};
+        d.khoiluong = rows;
+        localStorage.setItem(KEY, JSON.stringify(d));
+      } catch (e) {}
+    }
+
+    function newRow() {
+      return { loai: "Móng", ten: "", d: 1, r: 1, c: 0.5, sl: 1, thep: STEEL["Móng"] };
+    }
+
+    function addRow() { rows.push(newRow()); render(); }
+
+    function delRow(i) { rows.splice(i, 1); render(); }
+
+    function clearAll() {
+      if (confirm("Xóa toàn bộ danh sách cấu kiện?")) { rows = []; render(); }
+    }
+
+    function setField(i, field, value) {
+      if (field === "loai") {
+        rows[i].loai = value;
+        rows[i].thep = STEEL[value];
+        render();
+        return;
+      }
+      rows[i][field] = (field === "ten") ? value : parseFloat(value) || 0;
+      calc();
+    }
+
+    function render() {
+      var html = "";
+      rows.forEach(function (r, i) {
+        var opts = Object.keys(STEEL).map(function (k) {
+          return '<option' + (k === r.loai ? " selected" : "") + '>' + k + '</option>';
+        }).join("");
+        html += '<tr>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td><select onchange="setField(' + i + ',\'loai\',this.value)">' + opts + '</select></td>' +
+          '<td><input type="text" value="' + (r.ten || "") + '" oninput="setField(' + i + ',\'ten\',this.value)"></td>' +
+          '<td><input type="number" step="0.01" value="' + r.d + '" oninput="setField(' + i + ',\'d\',this.value)"></td>' +
+          '<td><input type="number" step="0.01" value="' + r.r + '" oninput="setField(' + i + ',\'r\',this.value)"></td>' +
+          '<td><input type="number" step="0.01" value="' + r.c + '" oninput="setField(' + i + ',\'c\',this.value)"></td>' +
+          '<td><input type="number" step="1" value="' + r.sl + '" oninput="setField(' + i + ',\'sl\',this.value)"></td>' +
+          '<td><input type="number" step="1" value="' + r.thep + '" oninput="setField(' + i + ',\'thep\',this.value)"></td>' +
+          '<td class="num" id="v' + i + '">0</td>' +
+          '<td class="num" id="s' + i + '">0</td>' +
+          '<td><button class="btn-del" onclick="delRow(' + i + ')">Xóa</button></td>' +
+          '</tr>';
+      });
+      document.getElementById("rows").innerHTML = html;
+      calc();
+    }
+
+    function fmt(x, n) { return x.toLocaleString("vi-VN", { maximumFractionDigits: n }); }
+
+    function calc() {
+      var tv = 0, ts = 0;
+      rows.forEach(function (r, i) {
+        var v = r.d * r.r * r.c * r.sl;
+        var s = v * r.thep;
+        tv += v; ts += s;
+        document.getElementById("v" + i).textContent = fmt(v, 3);
+        document.getElementById("s" + i).textContent = fmt(s, 1);
+      });
+      var xm = parseFloat(document.getElementById("nXm").value) || 0;
+      var cat = parseFloat(document.getElementById("nCat").value) || 0;
+      var da = parseFloat(document.getElementById("nDa").value) || 0;
+      document.getElementById("tV").textContent = fmt(tv, 3);
+      document.getElementById("tS").textContent = fmt(ts, 1);
+      document.getElementById("rV").textContent = fmt(tv, 3) + " m³";
+      document.getElementById("rS").textContent = fmt(ts, 1) + " kg";
+      document.getElementById("rXm").textContent = fmt(tv * xm, 0) + " kg";
+      document.getElementById("rCat").textContent = fmt(tv * cat, 2) + " m³";
+      document.getElementById("rDa").textContent = fmt(tv * da, 2) + " m³";
+      saveData();
+    }
+
+    function exportCSV() {
+      var lines = ["STT,Loại,Tên,Dài (m),Rộng (m),Cao (m),Số lượng,Thép (kg/m3),Bê tông (m3),Thép (kg)"];
+      rows.forEach(function (r, i) {
+        var v = r.d * r.r * r.c * r.sl;
+        lines.push([i + 1, r.loai, '"' + (r.ten || "").replace(/"/g, '""') + '"', r.d, r.r, r.c, r.sl, r.thep, v.toFixed(3), (v * r.thep).toFixed(1)].join(","));
+      });
+      var blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "khoi_luong.csv";
+      a.click();
+    }
+
+    ["nXm", "nCat", "nDa"].forEach(function (id) {
+      document.getElementById(id).addEventListener("input", calc);
+    });
+
+    loadData();
+    if (rows.length === 0) { rows.push(newRow()); }
+    render();
+  </script>
+</body>
+</html>

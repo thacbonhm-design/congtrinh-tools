@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard tổng hợp</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: Arial, sans-serif; background: #f2f5f9; color: #1f2d3d; margin: 0; }
+    header { background: #1f4e79; color: white; padding: 20px; }
+    header a { color: #cfe3f7; text-decoration: none; font-size: 14px; }
+    header h1 { margin: 8px 0 0; font-size: 24px; }
+    main { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .box { background: white; border-radius: 10px; padding: 18px; margin-bottom: 20px; box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+    h2 { margin: 0 0 12px; font-size: 18px; color: #1f4e79; }
+    .kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+    .kpi div { background: #eef5fc; border-radius: 8px; padding: 14px; text-align: center; font-size: 14px; }
+    .kpi b { display: block; font-size: 20px; color: #1f4e79; margin-top: 6px; }
+    .kpi .total { background: #1f4e79; color: white; }
+    .kpi .total b { color: white; }
+    .bar-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; font-size: 14px; }
+    .bar-label { width: 130px; flex-shrink: 0; }
+    .bar-track { flex: 1; background: #e6ebf1; border-radius: 6px; height: 26px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 6px; min-width: 2px; }
+    .bar-val { width: 190px; flex-shrink: 0; text-align: right; font-size: 13px; }
+    .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+    ul.alert { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.8; }
+    .red { color: #c0392b; font-weight: bold; }
+    .amber { color: #b9770e; font-weight: bold; }
+    .green { color: #2e8b57; font-weight: bold; }
+    .note { font-size: 12px; color: #777; margin-top: 8px; }
+    .form { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; background: #1f4e79; color: white; }
+    .btn-green { background: #2e8b57; }
+    @media (max-width: 600px) {
+      .bar-row { flex-wrap: wrap; }
+      .bar-label, .bar-val { width: 100%; text-align: left; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="../index.html">&larr; Về trang chủ</a>
+    <h1>Dashboard tổng hợp công trình</h1>
+  </header>
+
+  <main>
+    <div class="box">
+      <h2>1. Số liệu chính</h2>
+      <div class="kpi" id="kpi"></div>
+    </div>
+
+    <div class="box">
+      <h2>2. Cơ cấu chi phí</h2>
+      <div id="costBars"></div>
+      <p class="note">Vật tư = tổng tiền các phiếu nhập kho. Nhân công = tổng công × đơn giá công của mọi tháng. Máy = chi phí thuê máy + nhiên liệu.</p>
+    </div>
+
+    <div class="box">
+      <h2>3. Lương nhân công theo tháng</h2>
+      <div id="monthBars"></div>
+    </div>
+
+    <div class="two">
+      <div class="box">
+        <h2>4. Vật tư sắp hết</h2>
+        <div id="lowStock"></div>
+      </div>
+      <div class="box">
+        <h2>5. Máy cần bảo dưỡng</h2>
+        <div id="machWarn"></div>
+      </div>
+    </div>
+
+    <div class="box">
+      <h2>6. Sao lưu và khôi phục dữ liệu</h2>
+      <div class="form">
+        <button class="btn-green" onclick="backup()">Tải file sao lưu (JSON)</button>
+        <input type="file" id="fileIn" accept=".json" style="display:none" onchange="restore(this)">
+        <button onclick="document.getElementById('fileIn').click()">Khôi phục từ file JSON</button>
+        <button onclick="render()">Làm mới số liệu</button>
+        <button class="btn-green" onclick="seedDemo()">Nạp dữ liệu mẫu (nhà dân 2 tầng)</button>
+      </div>
+      <p class="note">Dữ liệu nằm trong trình duyệt của máy này. Hãy sao lưu thường xuyên, và dùng file JSON để chuyển dữ liệu sang máy khác. Chỉ khôi phục file do chính bạn sao lưu từ hệ thống này.</p>
+    </div>
+  </main>
+
+  <script>
+    var KEY = "congtrinh_data";
+
+    function load() {
+      try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+    }
+
+    function esc(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function fmt(x, n) { return x.toLocaleString("vi-VN", { maximumFractionDigits: n === undefined ? 0 : n }); }
+
+    function bars(list, total) {
+      if (!list.length || total <= 0) return "<p class='note'>Chưa có dữ liệu để vẽ biểu đồ.</p>";
+      return list.map(function (b) {
+        var pct = total > 0 ? (b.value / total * 100) : 0;
+        return "<div class='bar-row'><div class='bar-label'>" + esc(b.label) + "</div>" +
+          "<div class='bar-track'><div class='bar-fill' style='width:" + pct.toFixed(1) + "%;background:" + b.color + "'></div></div>" +
+          "<div class='bar-val'>" + fmt(b.value) + " đồng (" + pct.toFixed(1) + "%)</div></div>";
+      }).join("");
+    }
+
+    function render() {
+      var d = load();
+
+      // Khối lượng
+      var kl = d.khoiluong || [], vol = 0, steel = 0;
+      kl.forEach(function (r) {
+        var v = (r.d || 0) * (r.r || 0) * (r.c || 0) * (r.sl || 0);
+        vol += v; steel += v * (r.thep || 0);
+      });
+
+      // Vật tư
+      var vt = d.vattu || {}, items = vt.items || [], vlogs = vt.logs || [], costVT = 0;
+      vlogs.forEach(function (l) { if (l.loai === "Nhập") costVT += (l.sl || 0) * (l.gia || 0); });
+      var lowList = [];
+      items.forEach(function (it) {
+        var ton = 0;
+        vlogs.forEach(function (l) { if (l.ten === it.ten) ton += (l.loai === "Nhập" ? 1 : -1) * (l.sl || 0); });
+        if (ton <= (it.min || 0)) lowList.push({ ten: it.ten, dvt: it.dvt, ton: ton, min: it.min || 0 });
+      });
+
+      // Nhân công
+      var nc = d.nhancong || {}, workers = nc.workers || [], att = nc.att || {};
+      var costNC = 0, totalCong = 0, byMonth = {};
+      Object.keys(att).forEach(function (m) {
+        workers.forEach(function (w) {
+          var arr = (att[m] && att[m][w.id]) || [], c = 0;
+          arr.forEach(function (x) { c += x || 0; });
+          totalCong += c;
+          costNC += c * (w.gia || 0);
+          byMonth[m] = (byMonth[m] || 0) + c * (w.gia || 0);
+        });
+      });
+
+      // Máy
+      var cm = d.camay || {}, machines = cm.machines || [], mlogs = cm.logs || [], fuel = cm.fuelPrice || 0;
+      var costMay = 0, totalGio = 0, warnList = [];
+      machines.forEach(function (m) {
+        var gio = 0, lit = 0;
+        mlogs.forEach(function (l) { if (l.mid === m.id) { gio += l.gio || 0; lit += l.lit || 0; } });
+        totalGio += gio;
+        costMay += gio * (m.gia || 0) + lit * fuel;
+        var since = gio - (m.gioBd || 0);
+        if (m.bd > 0 && since >= m.bd * 0.9) warnList.push({ ten: m.ten, since: since, bd: m.bd, due: since >= m.bd });
+      });
+
+      var total = costVT + costNC + costMay;
+
+      document.getElementById("kpi").innerHTML =
+        "<div class='total'>Tổng chi phí<b>" + fmt(total) + " đồng</b></div>" +
+        "<div>Bê tông<b>" + fmt(vol, 2) + " m³</b></div>" +
+        "<div>Cốt thép<b>" + fmt(steel, 0) + " kg</b></div>" +
+        "<div>Số công nhân<b>" + workers.length + "</b></div>" +
+        "<div>Tổng ngày công<b>" + fmt(totalCong, 1) + "</b></div>" +
+        "<div>Số máy / tổng giờ chạy<b>" + machines.length + " / " + fmt(totalGio, 1) + " giờ</b></div>";
+
+      document.getElementById("costBars").innerHTML = bars([
+        { label: "Vật tư", value: costVT, color: "#3b82c4" },
+        { label: "Nhân công", value: costNC, color: "#2e8b57" },
+        { label: "Máy móc", value: costMay, color: "#e08e0b" }
+      ], total);
+
+      var months = Object.keys(byMonth).sort();
+      var maxM = 0;
+      months.forEach(function (m) { if (byMonth[m] > maxM) maxM = byMonth[m]; });
+      document.getElementById("monthBars").innerHTML = bars(
+        months.map(function (m) { return { label: "Tháng " + m.split("-")[1] + "/" + m.split("-")[0], value: byMonth[m], color: "#2e8b57" }; }),
+        maxM
+      );
+
+      document.getElementById("lowStock").innerHTML = lowList.length
+        ? "<ul class='alert'>" + lowList.map(function (x) {
+            return "<li><span class='red'>" + esc(x.ten) + "</span>: tồn " + fmt(x.ton, 2) + " " + esc(x.dvt || "") + " (tối thiểu " + fmt(x.min, 2) + ")</li>";
+          }).join("") + "</ul>"
+        : "<p class='green'>Không có vật tư nào dưới mức tối thiểu.</p>";
+
+      document.getElementById("machWarn").innerHTML = warnList.length
+        ? "<ul class='alert'>" + warnList.map(function (x) {
+            return "<li><span class='" + (x.due ? "red" : "amber") + "'>" + esc(x.ten) + "</span>: " +
+              fmt(x.since, 1) + "/" + fmt(x.bd, 0) + " giờ (" + (x.due ? "đến hạn" : "sắp đến hạn") + ")</li>";
+          }).join("") + "</ul>"
+        : "<p class='green'>Chưa có máy nào đến hạn bảo dưỡng.</p>";
+    }
+
+    function seedDemo() {
+      if (!confirm("Nạp dữ liệu mẫu sẽ GHI ĐÈ toàn bộ dữ liệu hiện tại. Nên tải file sao lưu trước. Tiếp tục?")) return;
+
+      var month = new Date().toISOString().slice(0, 7);
+      var yy = parseInt(month.slice(0, 4), 10);
+      var mm = parseInt(month.slice(5, 7), 10);
+      var nDays = new Date(yy, mm, 0).getDate();
+      function day(n) { return month + "-" + (n < 10 ? "0" + n : n); }
+
+      // 1. Khối lượng
+      var khoiluong = [
+        { loai: "Móng", ten: "Móng băng", d: 40, r: 0.6, c: 0.5, sl: 1, thep: 80 },
+        { loai: "Cột", ten: "Cột tầng 1", d: 0.22, r: 0.22, c: 3.6, sl: 12, thep: 150 },
+        { loai: "Dầm", ten: "Dầm sàn tầng 1", d: 40, r: 0.22, c: 0.4, sl: 1, thep: 150 },
+        { loai: "Sàn", ten: "Sàn tầng 1", d: 10, r: 8, c: 0.1, sl: 1, thep: 90 },
+        { loai: "Cột", ten: "Cột tầng 2", d: 0.22, r: 0.22, c: 3.3, sl: 12, thep: 150 },
+        { loai: "Dầm", ten: "Dầm sàn tầng 2", d: 40, r: 0.22, c: 0.4, sl: 1, thep: 150 },
+        { loai: "Sàn", ten: "Sàn mái", d: 10, r: 8, c: 0.1, sl: 1, thep: 90 },
+
+      ];
+      var vol = 0, steel = 0;
+      khoiluong.forEach(function (r) {
+        var v = r.d * r.r * r.c * r.sl;
+        vol += v; steel += v * r.thep;
+      });
+      vol = Math.round(vol * 1000) / 1000;
+      steel = Math.round(steel * 10) / 10;
+
+      // 2. Vật tư
+      var items = [
+        { ten: "Xi măng", dvt: "bao", min: 50 },
+        { ten: "Cát", dvt: "m³", min: 5 },
+        { ten: "Đá 1x2", dvt: "m³", min: 5 },
+        { ten: "Thép", dvt: "kg", min: 500 },
+        { ten: "Gạch", dvt: "viên", min: 2000 }
+      ];
+      var vlogs = [
+        { ngay: day(1), ten: "Xi măng", loai: "Nhập", sl: 400, gia: 90000, ghi: "Đợt 1" },
+        { ngay: day(10), ten: "Xi măng", loai: "Xuất", sl: 300, ghi: "Đổ bê tông móng và cột" },
+        { ngay: day(1), ten: "Cát", loai: "Nhập", sl: 40, gia: 300000, ghi: "Đợt 1" },
+        { ngay: day(10), ten: "Cát", loai: "Xuất", sl: 37, ghi: "Đổ bê tông và xây" },
+        { ngay: day(1), ten: "Đá 1x2", loai: "Nhập", sl: 60, gia: 350000, ghi: "Đợt 1" },
+        { ngay: day(10), ten: "Đá 1x2", loai: "Xuất", sl: 40, ghi: "Đổ bê tông" },
+        { ngay: day(2), ten: "Thép", loai: "Nhập", sl: 5000, gia: 18000, ghi: "Đợt 1" },
+        { ngay: day(10), ten: "Thép", loai: "Xuất", sl: 4000, ghi: "Gia công móng và cột" },
+        { ngay: day(3), ten: "Gạch", loai: "Nhập", sl: 20000, gia: 1500, ghi: "Đợt 1" },
+        { ngay: day(12), ten: "Gạch", loai: "Xuất", sl: 15000, ghi: "Xây tường tầng 1" }
+      ];
+      vlogs.forEach(function (l) { if (l.gia === undefined) l.gia = 0; });
+
+      // 3. Nhân công
+      var workers = [
+        { id: 1, ten: "Nguyễn Văn A", to: "Tổ thợ xây", gia: 400000 },
+        { id: 2, ten: "Trần Văn B", to: "Tổ thợ xây", gia: 380000 },
+        { id: 3, ten: "Lê Văn C", to: "Tổ thợ sắt", gia: 420000 },
+        { id: 4, ten: "Phạm Văn D", to: "Tổ thợ sắt", gia: 420000 },
+        { id: 5, ten: "Hoàng Văn E", to: "Tổ cốp pha", gia: 400000 }
+      ];
+      function makeAtt(seed) {
+        var a = [];
+        for (var i = 0; i < nDays; i++) {
+          var dow = new Date(yy, mm - 1, i + 1).getDay();
+          var v = 0;
+          if (dow !== 0) {
+            v = 1;
+            if ((i + seed) % 7 === 3) v = 0.5;
+            if ((i + seed) % 11 === 5) v = 1.5;
+          }
+          a.push(v);
+        }
+        return a;
+      }
+      var attMonth = {};
+      workers.forEach(function (w) { attMonth[w.id] = makeAtt(w.id); });
+      var att = {};
+      att[month] = attMonth;
+
+      // 4. Máy móc
+      var machines = [
+        { id: 1, ten: "Máy trộn bê tông", loai: "Máy trộn", gia: 80000, bd: 100, gioBd: 0 },
+        { id: 2, ten: "Máy đầm dùi", loai: "Máy đầm", gia: 50000, bd: 100, gioBd: 0 },
+        { id: 3, ten: "Vận thăng", loai: "Vận thăng", gia: 120000, bd: 200, gioBd: 0 }
+      ];
+      var mlogs = [];
+      for (var i = 1; i <= nDays; i++) {
+        if (i <= 12) mlogs.push({ ngay: day(i), mid: 1, gio: 8, lit: 6, vh: "Thợ máy Tín", ghi: "Trộn bê tông" });
+        if (i <= 10) mlogs.push({ ngay: day(i), mid: 2, gio: 4, lit: 2, vh: "Thợ máy Tín", ghi: "Đầm bê tông" });
+        mlogs.push({ ngay: day(i), mid: 3, gio: 8, lit: 0, vh: "Thợ máy Hải", ghi: "Vận chuyển vật liệu" });
+      }
+
+      // 5. Dự toán
+      var drows = [
+        { ten: "Bê tông", dvt: "m³", kl: vol, gia: 1500000 },
+        { ten: "Cốt thép", dvt: "kg", kl: steel, gia: 18000 },
+        { ten: "Xây tường gạch", dvt: "m³", kl: 21.8, gia: 1800000 },
+        { ten: "Trát tường", dvt: "m²", kl: 400, gia: 90000 },
+        { ten: "Ván khuôn", dvt: "m²", kl: 250, gia: 150000 }
+      ];
+      var dsum = 0;
+      drows.forEach(function (r) { dsum += r.kl * r.gia; });
+
+      var data = {
+        khoiluong: khoiluong,
+        vattu: { items: items, logs: vlogs },
+        nhancong: { workers: workers, att: att, nextId: 6 },
+        camay: { machines: machines, logs: mlogs, fuelPrice: 22000, nextId: 4 },
+        dutoan: { rows: drows, vat: 10, sum: dsum, total: dsum * 1.1 }
+      };
+      localStorage.setItem(KEY, JSON.stringify(data));
+      render();
+      alert("Đã nạp dữ liệu mẫu. Hãy mở lần lượt các tool để xem.");
+    }
+
+    function backup() {
+      var blob = new Blob([localStorage.getItem(KEY) || "{}"], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "sao_luu_congtrinh_" + new Date().toISOString().slice(0, 10) + ".json";
+      a.click();
+    }
+
+    function restore(input) {
+      var f = input.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var obj = JSON.parse(reader.result);
+          if (typeof obj !== "object" || obj === null || Array.isArray(obj)) throw new Error("sai định dạng");
+          if (!confirm("Khôi phục sẽ GHI ĐÈ toàn bộ dữ liệu hiện tại. Tiếp tục?")) return;
+          localStorage.setItem(KEY, JSON.stringify(obj));
+          render();
+          alert("Đã khôi phục dữ liệu.");
+        } catch (e) {
+          alert("File không hợp lệ, dữ liệu hiện tại được giữ nguyên.");
+        }
+      };
+      reader.readAsText(f);
+      input.value = "";
+    }
+
+    render();
+  </script>
+</body>
+</html>
