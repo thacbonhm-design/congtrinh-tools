@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bộ công cụ quản lý công trình</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Arial, sans-serif;
+      background: #f2f5f9;
+      color: #1f2d3d;
+    }
+    header {
+      background: #1f4e79;
+      color: white;
+      padding: 32px 20px;
+      text-align: center;
+    }
+    header h1 { font-size: 28px; margin-bottom: 8px; }
+    header p { opacity: 0.85; }
+    main {
+      max-width: 1000px;
+      margin: 30px auto;
+      padding: 0 20px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+    }
+    .card {
+      background: white;
+      border-radius: 10px;
+      padding: 22px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+      text-decoration: none;
+      color: inherit;
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 6px 14px rgba(0,0,0,0.15);
+    }
+    .card .icon { font-size: 34px; margin-bottom: 10px; }
+    .card h2 { font-size: 18px; margin-bottom: 8px; color: #1f4e79; }
+    .card p { font-size: 14px; line-height: 1.5; color: #555; }
+    footer {
+      text-align: center;
+      padding: 24px;
+      font-size: 13px;
+      color: #777;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Bộ công cụ quản lý công trình</h1>
+    <p>Vật tư – Nhân công – Máy móc</p>
+  </header>
+
+  <main>
+    <div class="grid">
+      <a class="card" href="tools/khoiluong.html">
+        <div class="icon">🧱</div>
+        <h2>Tính khối lượng vật tư</h2>
+        <p>Bê tông, cốt thép, gạch, xi măng, cát, đá theo kích thước cấu kiện.</p>
+      </a>
+
+      <a class="card" href="tools/dutoan.html">
+        <div class="icon">💰</div>
+        <h2>Dự toán chi phí nhanh</h2>
+        <p>Nhập khối lượng và đơn giá, tự tính thành tiền, VAT, tổng dự toán.</p>
+      </a>
+
+      <a class="card" href="tools/vattu.html">
+        <div class="icon">📦</div>
+        <h2>Sổ theo dõi vật tư</h2>
+        <p>Nhập, xuất, tồn kho theo công trình và cảnh báo sắp hết.</p>
+      </a>
+
+      <a class="card" href="tools/nhancong.html">
+        <div class="icon">👷</div>
+        <h2>Chấm công và tính lương</h2>
+        <p>Lưới chấm công theo tháng, tự tính lương từng người và từng tổ.</p>
+      </a>
+
+      <a class="card" href="tools/camay.html">
+        <div class="icon">🚜</div>
+        <h2>Nhật ký ca máy</h2>
+        <p>Ghi giờ chạy, nhiên liệu, chi phí và lịch bảo dưỡng máy móc.</p>
+      </a>
+
+      <a class="card" href="tools/dashboard.html">
+        <div class="icon">📊</div>
+        <h2>Dashboard tổng hợp</h2>
+        <p>Biểu đồ cơ cấu chi phí vật tư, nhân công, máy theo công trình.</p>
+      </a>
+    </div>
+  </main>
+
+  <footer>
+    Hệ thống tool dạng web tĩnh – host trên github.io
+  </footer>
+
+</body>
+</html>
